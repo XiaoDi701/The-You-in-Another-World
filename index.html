@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>The You in Another World</title>
+<meta name="claude:search" content="An illustrated flipbook of six original characters, each paired with a word-portrait printed on a translucent vellum sheet over the character drawing. Readers turn pages by clicking or with arrow keys; lifting the vellum reveals the illustration, and its back holds the character's written profile. Looks like a printed art book or zine with tracing-paper overlays.">
+<style>
+/* VOICE: quiet, tender art book
+   IDEA: a bound zine with tracing-paper (vellum) overlays
+   PICTURE: the open book itself, pages turning in 3D
+   COLOUR: warm paper table, navy ink, vermilion accent from the cover
+   TYPE: Cormorant Garamond for the few UI words; LAYOUT: one centered spread */
+:root{color-scheme:light dark;--bg:light-dark(#e9e4dc,#1b1c22);--ink:light-dark(#12266e,#c9d2f2);--muted:light-dark(#6b6a72,#8d90a0);--accent:#e2563f}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Cormorant Garamond",Georgia,serif;overflow:hidden;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;user-select:none}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;1,500&display=swap">
+</head>
+<body>
+<style>
+.stage{position:relative;width:var(--sw);height:var(--sh)}
+.book{position:absolute;left:0;top:0;width:var(--sw);height:var(--sh);transition:transform .9s cubic-bezier(.4,.1,.2,1)}
+.leaf{position:absolute;left:50%;top:0;width:50%;height:100%;transform-origin:left center;transform:perspective(2600px) rotateY(0deg);transform-style:preserve-3d;transition:transform .9s cubic-bezier(.4,.1,.2,1);cursor:pointer}
+.leaf.flipped{transform:perspective(2600px) rotateY(-180deg)}
+.face{position:absolute;inset:0;backface-visibility:hidden;-webkit-backface-visibility:hidden;background:#fff center/cover no-repeat;overflow:hidden}
+.back{transform:rotateY(180deg)}
+.face::after{content:"";position:absolute;inset:0;pointer-events:none}
+.front::after{background:linear-gradient(90deg,rgba(0,0,0,.14),rgba(0,0,0,0) 7%)}
+.back::after{background:linear-gradient(270deg,rgba(0,0,0,.14),rgba(0,0,0,0) 7%)}
+.paper{box-shadow:0 18px 40px rgba(20,20,40,.22),0 2px 6px rgba(20,20,40,.12)}
+/* vellum: white parts translucent, words opaque */
+.vellum{background-color:rgba(250,251,255,.62)!important;background-blend-mode:normal;box-shadow:none}
+.vellum.front{background-image:var(--img),linear-gradient(120deg,rgba(255,255,255,.35),rgba(255,255,255,0) 40%,rgba(255,255,255,.25))}
+.vellum.back .mir{position:absolute;inset:0;background:var(--img) center/cover no-repeat;transform:scaleX(-1);opacity:.2}
+.vellum.front::after,.vellum.back::after{background:linear-gradient(90deg,rgba(0,0,0,.06),rgba(0,0,0,0) 6%)}
+.blank{background:#fff}
+.hint{position:absolute;inset:auto 0 -2px 0;text-align:center}
+.nav{display:flex;align-items:center;gap:18px;font-size:17px;color:var(--muted)}
+.nav button{font:inherit;font-size:22px;line-height:1;color:var(--ink);background:none;border:1px solid color-mix(in srgb,var(--ink) 30%,transparent);border-radius:50%;width:44px;height:44px;cursor:pointer}
+.nav button:disabled{opacity:.3;cursor:default}
+.nav button:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+.lbl{display:none}
+.loading{position:fixed;inset:0;display:grid;place-items:center;background:var(--bg);font-style:italic;color:var(--muted);transition:opacity .5s}
+.loading.done{opacity:0;pointer-events:none}
+</style>
+<div class="stage" id="stage"><div class="book" id="book"></div></div>
+<div class="nav">
+  <button id="prev" aria-label="Previous page">‹</button>
+  <span class="lbl" id="lbl">Cover</span>
+  <button id="next" aria-label="Next page">›</button>
+</div>
+<div class="loading" id="loading">Opening the book…</div>
+<script>
+{
+const chars=[["mokka","Mokka"],["zumi","Zumi"],["richard","Richard & H.E.X. & Momo"],["sienne","Sienne"],["bode","Bode"],["candy","C.A.N.D.Y."]];
+// each leaf: [frontHTML, backHTML, label shown when this leaf is the top right page, class]
+const leaves=[{f:{img:"img/cover.jpg"},b:{blank:1},label:"Cover"}];
+for(const [k,n] of chars){
+  leaves.push({f:{img:`img/${k}_words.png`,vel:1},b:{img:`img/${k}_words.png`,vel:1,mir:1},label:`${n} · word portrait`});
+  leaves.push({f:{img:`img/${k}_art.jpg`},b:{img:`img/${k}_text.jpg`},label:`${n} · illustration`,backLabel:`${n} · profile`});
+}
+leaves.push({f:{img:"img/back.jpg"},b:{blank:1},label:"To be continued",last:1});
+const book=document.getElementById('book'),stage=document.getElementById('stage');
+const face=(o,side)=>{
+  const cls=['face',side,o.vel?'vellum':'',o.blank?'blank':''].join(' ');
+  if(o.vel&&o.mir) return `<div class="${cls}" style="--img:url(${o.img})"><div class="mir"></div></div>`;
+  if(o.vel) return `<div class="${cls}" style="--img:url(${o.img})"></div>`;
+  return `<div class="${cls}"${o.img?` style="background-image:url(${o.img})"`:''}></div>`;
+};
+book.innerHTML=leaves.map((l,i)=>`<div class="leaf${l.f.vel?'':' paper'}" data-i="${i}">${face(l.f,'front')}${face(l.b,'back')}</div>`).join('');
+const els=[...book.children];
+let cur=0; // number of flipped leaves
+const N=leaves.length, maxFlip=N-1; // last leaf (back cover) stays on the right
+function go(d){
+  const n=Math.max(0,Math.min(maxFlip,cur+d)); if(n===cur)return;
+  const moving=els[d>0?cur:n];
+  moving.style.zIndex=999;
+  cur=n;
+  els.forEach((e,i)=>{if(e!==moving){e.classList.toggle('flipped',i<cur);e.style.zIndex=i<cur?i+1:N-i}});
+  moving.classList.toggle('flipped',d>0);
+  clearTimeout(go.t);go.t=setTimeout(layout,900);
+  layout_partial();
+}
+function layout_partial(){
+  const sw=stage.clientWidth;
+  book.style.transform=cur===0?`translateX(${-sw/4}px)`:(cur===maxFlip?`translateX(${sw/4}px)`:'none');
+  const sub=document.getElementById('lbl');
+  sub.textContent=labelFor(cur);
+  document.getElementById('prev').disabled=cur===0;
+  document.getElementById('next').disabled=cur===maxFlip;
+}
+function labelFor(c){
+  if(c===0)return "Cover";
+  if(c===maxFlip)return "To be continued";
+  const top=leaves[c],prev=leaves[c-1];
+  if(top.f.vel)return prev.backLabel?`${prev.backLabel}`:top.label;
+  return top.label; // vellum lifted: illustration on the right
+}
+function layout(){els.forEach((e,i)=>{const f=i<cur;e.classList.toggle('flipped',f);e.style.zIndex=f?i+1:N-i});layout_partial()};
+function size(){
+  const ratio=1105/1430, vw=innerWidth*0.94, vh=innerHeight-110;
+  let h=Math.min(vh,vw/2/ratio), w=h*ratio*2;
+  document.documentElement.style.setProperty('--sw',w+'px');
+  document.documentElement.style.setProperty('--sh',h+'px');
+  layout_partial();
+}
+addEventListener('resize',size);
+book.addEventListener('click',e=>{
+  const r=stage.getBoundingClientRect();
+  go(e.clientX>r.left+r.width/2?1:-1);
+});
+document.getElementById('prev').onclick=()=>go(-1);
+document.getElementById('next').onclick=()=>go(1);
+addEventListener('keydown',e=>{if(e.key==='ArrowRight')go(1);if(e.key==='ArrowLeft')go(-1)});
+let sx=null;
+stage.addEventListener('touchstart',e=>{sx=e.touches[0].clientX},{passive:true});
+stage.addEventListener('touchend',e=>{if(sx===null)return;const dx=e.changedTouches[0].clientX-sx;if(Math.abs(dx)>40)go(dx<0?1:-1);sx=null});
+size();layout();
+// preload
+const srcs=[...new Set(leaves.flatMap(l=>[l.f.img,l.b.img]).filter(Boolean))];let done=0;
+const fin=()=>document.getElementById('loading').classList.add('done');
+srcs.forEach(s=>{const im=new Image();im.onload=im.onerror=()=>{if(++done===srcs.length)fin();document.getElementById('loading').textContent=`Opening the book… ${done}/${srcs.length}`};im.src=s});
+setTimeout(fin,8000);
+}
+</script>
+</body>
+</html>
